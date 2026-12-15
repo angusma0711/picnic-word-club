@@ -26,14 +26,55 @@ function stopVoice(){try{window.speechSynthesis.cancel()}catch(e){}}
 function say(s,lang='en-GB'){if(!window.speechSynthesis){let m=document.querySelector('.msg');if(m)m.textContent='Audio unavailable on this device.';return}try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(s);u.lang=lang;u.rate=.84;speechSynthesis.speak(u)}catch(e){stopVoice()}}
 function draw(html,audio='',back='menu(g)'){read=audio;app.innerHTML='<nav>'+(g<0?'<span class=brand>English · P1–P3</span>':'<div class=row>'+btn('Home','clubHome()')+btn('Back',back)+'</div>')+'<div class=row>'+btn('Listen','say(read,g===2&&phase==="adult"&&zh?"zh-HK":"en-GB")')+(g<0?'':btn('Pause','stopVoice();pauseBox.showModal()'))+'</div></nav>'+html+'<footer>Picnic Word Club · English games</footer>'}
 function clubHome(){stopVoice();g=-1;phase='';draw('<section class=hero><div><h1>Picnic Word Club</h1><p>Choose a game and learn six picnic words.</p></div><aside aria-hidden="true">'+pic(4)+pic(0)+pic(3)+'</aside></section><div class=games>'+titles.map((t,i)=>btn(pic([1,5,2][i])+'<small>'+grades[i]+'</small><b>'+t+' →</b><span>'+desc[i]+'</span>'+(data[i]&&data[i].best!=null?'<small>Best '+data[i].best+'%</small>':''),'menu('+i+')','game')).join('')+'</div>','Choose a game. Snack Spelling, Picnic Pairs, or Pack the Basket.')}
-function menu(i){g=i;phase='';let text=['Hear the food word. Tap the letters in order. You have three tries for each word.','Turn over two cards. Find a picture and its word. Try to use as few turns as you can.','A grown-up picks three picnic items. Listen together, solve a puzzle, then find the three picnic items.'][i];draw('<section class=panel>'+pic([1,5,2][i],true)+'<h1>'+titles[i]+'</h1><p>'+text+'</p><div class=row>'+btn('Play','start(false)','go')+btn('Practice','start(true)','gold')+'</div><p><small>Practice gives hints. Your best score stays the same.</small></p>'+(data[i]&&data[i].best!=null?'<p>Best score · '+data[i].best+'%</p>':'')+'</section>',text,'clubHome()')}
+function menu(i){g=i;phase='';let text=['Listen and tap the letters in order. Keep trying until you finish. Words completed before the third mistake earn a point.','Turn over two cards. Find a picture and its word. Try to use as few turns as you can.','A grown-up picks three picnic items. Listen together, solve a puzzle, then find the three picnic items.'][i];draw('<section class=panel>'+pic([1,5,2][i],true)+'<h1>'+titles[i]+'</h1><p>'+text+'</p><div class=row>'+btn('Play','start(false)','go')+btn('Practice','start(true)','gold')+'</div><p><small>Practice gives hints. Your best score stays the same.</small></p>'+(data[i]&&data[i].best!=null?'<p>Best score · '+data[i].best+'%</p>':'')+'</section>',text,'clubHome()')}
 function start(p){phase='playing';practice=p;feedback='';idx=correct=turns=0;deck=shuffle([0,1,2,3,4,5]);if(g===0)newWord();if(g===1){deck=shuffle([...deck,...deck.map(n=>n+6)]);flip=[];found=[];memory()}if(g===2){chosen=[];picks=[];phase='adult';family()}}
 function head(n,d){return '<div class=spread><b>'+titles[g]+'</b><span>'+(practice?'Practice':'Play')+' · '+n+' / '+d+'</span></div><div class=track><div style="width:'+100*n/d+'%"></div></div>'}
 function msg(){return '<div class=msg role=status>'+feedback+'</div>'}
-function newWord(){used.clear();word=foods[deck[idx]];keys=shuffle([...word,...shuffle([...'aetrsnop'].filter(c=>!word.includes(c))).slice(0,practice?1:2)]);typed='';miss=0;done=false;feedback='';spell();say(word)}
-function spell(){draw(head(idx,6)+'<section class=panel><h2>Spell the food word.</h2>'+pic(deck[idx],true)+'<div class=row>'+[...word].map((c,i)=>'<span class="slot '+('aeiou'.includes(c)?'vowel':'')+'">'+(typed[i]|| (practice&&i===typed.length?'<span class=muted>'+c+'</span>':'_'))+'</span>').join('')+'</div>'+msg()+'<div class=row>'+(done?btn(idx===5?'See results':'Next word','advance()','go'):keys.map((c,i)=>btn(c,'letter('+i+')','key',used.has(i))).join(''))+'</div><p>'+(practice?'Follow the faint letter.':(3-miss)+' tries left')+'</p>'+btn('Hear the word','say(word)')+'</section>','Spell the word. '+word)}
-function letter(i){if(done||used.has(i))return;if(keys[i]===word[typed.length]){used.add(i);typed+=keys[i];feedback='Keep going!';if(typed===word){correct++;done=true;feedback='You spelled '+word+'!';say(word)}}else{if(!practice)miss++;feedback='Listen again. Try another letter.';if(miss===3){done=true;typed=word;feedback='Let’s read it together. '+word;say(word)}}spell()}
-function advance(){if(++idx===6)finish(correct,6,'words');else newWord()}
+let removedKey=-1
+function newWord(){
+  used.clear(); removedKey=-1
+  word=foods[deck[idx]]
+  keys=shuffle([...word,...shuffle([...'aetrsnop'].filter(c=>!word.includes(c))).slice(0,practice?1:2)])
+  typed=''; miss=0; done=false; feedback=''
+  spell(); say(word)
+}
+function spell(){
+  const slots=[...word].map((c,i)=>'<span class="slot '+('aeiou'.includes(c)?'vowel':'')+'">'+(typed[i]||'_')+'</span>').join('')
+  const tiles=keys.map((c,i)=>i===removedKey?'':btn(c,'letter('+i+')','key',used.has(i))).join('')
+  const hint=!done&&(practice||miss>=3)?'<p role="status">Next letter: <strong>'+word[typed.length]+'</strong></p>':''
+  const offer=!done&&!practice&&miss>=3?btn('Switch to Practice','practiseHere()','gold'):''
+  const controls=done?btn(idx===5?'See results':'Next word','advance()','go'):tiles
+  draw(head(done?idx+1:idx,6)+'<section class=panel><h2>Spell the food word.</h2>'+pic(deck[idx],true)+'<div class=row>'+slots+'</div>'+msg()+hint+'<div class=row>'+controls+'</div><div class=row style="margin-top:18px">'+btn('Hear the word','say(word)')+offer+'</div>'+(offer?'<small>Practice keeps your letters and stops scoring this round.</small>':'')+'</section>','Spell the word. '+word)
+}
+function practiseHere(){
+  if(done||miss<3||practice)return
+  practice=true; feedback='Keep going. Tap the next letter.'; spell()
+}
+function letter(i){
+  if(done||used.has(i)||i===removedKey||!keys[i])return
+  if(keys[i]===word[typed.length]){
+    used.add(i); typed+=keys[i]; feedback='Keep going!'
+    if(typed===word){
+      if(!practice&&miss<3)correct++
+      done=true; feedback='You spelled '+word+'!'; say(word)
+    }
+  }else{
+    miss++
+    if(miss===2&&!practice){
+      removedKey=word.includes(keys[i])?keys.findIndex(c=>!word.includes(c)):i
+      feedback='One extra letter is gone. Try again.'
+    }else{
+      feedback=miss>=3||practice?'Look at the hint and try again.':'Listen again. Try another letter.'
+    }
+    say(word)
+  }
+  spell()
+}
+function advance(){
+  if(!done||phase!=='playing')return
+  if(++idx===6)finish(correct,6,'words before the third mistake')
+  else newWord()
+}
 function memory(){draw(head(found.length,6)+'<h2>Match a word and a picture.</h2><div class="grid cards">'+deck.map((n,i)=>{let pair=found.includes(n%6),show=pair||flip.includes(i);return btn(show?(n<6?pic(n):foods[n-6]):'<span aria-label="Card '+(i+1)+'">'+(practice&&flip.length===1&&deck[flip[0]]%6===n%6?'★':i+1)+'</span>','turn('+i+')','card '+(pair?'matched':show?'':'back'),pair||flip.includes(i))}).join('')+'</div><div>Turns · '+turns+'</div>'+msg()+(found.length===6?btn('See results',"finish(6,turns,'matches in '+turns+' turns')",'go'):flip.length===2?btn('Try again','resetFlip()','go'):''),'Turn over two cards. Match each picture with its word.')}
 function resetFlip(){flip=[];feedback='';memory()}
 function turn(i){if(flip.length===2)flip=[];if(flip.includes(i)||found.includes(deck[i]%6))return;flip.push(i);feedback=practice?'Follow the star.':'Find its partner.';say(foods[deck[i]%6]);if(flip.length===2){turns++;if(deck[flip[0]]%6===deck[i]%6){found.push(deck[i]%6);flip=[];feedback='A pair! '+foods[deck[i]%6]}else feedback='Look at both cards. Try again.'}memory()}
